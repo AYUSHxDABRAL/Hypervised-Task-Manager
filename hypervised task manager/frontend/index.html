@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Hypervised Smart Task Scheduler</title>
+  <style>
+    /* Minimal reset and fonts */
+    html,body{margin:0;height:100%}
+    body{font-family:Inter, system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial; background:linear-gradient(180deg,#f6fbff 0%, #f0f6fb 70%); color:#0f172a;}
+
+    .hero {
+      max-width:1200px;
+      margin:32px auto;
+      padding:40px 20px;
+      text-align:center;
+    }
+
+    .title {
+      font-size:64px;
+      line-height:1.02;
+      color:#139ad6;
+      font-weight:800;
+      margin:8px 0 18px;
+      letter-spacing:0.5px;
+    }
+
+    .subtitle {
+      color:#6b7a85;
+      font-size:18px;
+      margin-bottom:28px;
+      max-width:900px;
+      margin-left:auto;
+      margin-right:auto;
+    }
+
+    /* Button group */
+    .cta-row {
+      display:flex;
+      gap:14px;
+      justify-content:center;
+      align-items:center;
+      margin:22px 0 36px;
+      flex-wrap:wrap;
+    }
+
+    .btn {
+      display:inline-flex;
+      align-items:center;
+      justify-content:center;
+      gap:10px;
+      padding:12px 22px;
+      font-weight:700;
+      border-radius:12px;
+      border:0;
+      cursor:pointer;
+      text-decoration:none;
+      transition: transform .12s cubic-bezier(.2,.8,.2,1), box-shadow .12s ease, opacity .12s ease;
+      user-select:none;
+      -webkit-tap-highlight-color: transparent;
+      box-shadow: 0 8px 20px rgba(37,99,235,0.12);
+    }
+
+    .btn:focus { outline: 3px solid rgba(37,99,235,0.14); outline-offset:2px; }
+
+    /* Primary */
+    .btn.primary {
+      background: linear-gradient(180deg,#2f88ff 0%, #2563eb 100%);
+      color: #fff;
+      font-size:16px;
+    }
+
+    .btn.secondary {
+      background: #ffffff;
+      color: #16324a;
+      font-size:15px;
+      border: 1px solid rgba(22,50,74,0.06);
+      box-shadow: 0 6px 18px rgba(12,28,48,0.04);
+    }
+
+    /* hover */
+    .btn.primary:hover { transform: translateY(-4px) scale(1.01); box-shadow: 0 12px 30px rgba(37,99,235,0.18); }
+    .btn.secondary:hover { transform: translateY(-3px) scale(1.005); box-shadow: 0 10px 26px rgba(12,28,48,0.06); }
+
+    /* pressed state (keyboard + mouse via active, and via .pressed for touch) */
+    .btn:active, .btn.pressed {
+      transform: translateY(0) scale(.99);
+      box-shadow: 0 6px 16px rgba(0,0,0,0.08);
+      opacity: .98;
+    }
+
+    /* small screen */
+    @media (max-width:520px){
+      .title { font-size:36px; }
+      .subtitle { font-size:15px; padding:0 8px; }
+      .btn { width: 100%; padding:14px 18px; border-radius:10px; }
+      .cta-row { flex-direction:column; align-items:stretch; gap:12px; padding: 0 12px; }
+    }
+
+    /* a little card row below hero (visual placeholders) */
+    .features { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:18px; max-width:1100px; margin:20px auto 60px; padding:0 18px; }
+    .feat { background:#fff;border-radius:12px;padding:18px; box-shadow:0 8px 20px rgba(12,28,48,0.04); }
+    .feat h4 { margin:0 0 8px; color:#16324a; font-size:18px; }
+    .feat p { margin:0; color:#6b7a85; font-size:14px; }
+  </style>
+</head>
+<body>
+  <main class="hero" role="main">
+    <h1 class="title">Hypervised Smart Task<br/>Scheduler</h1>
+    <p class="subtitle">
+      Advanced hypervisor management system with intelligent task scheduling, real-time resource monitoring, and automated deadlock detection.
+    </p>
+
+    <div class="cta-row" id="ctaRow">
+      <!-- Use anchors so normal navigation works and middle-button/open-in-new-tab works -->
+      <a class="btn primary" id="openDashboard" href="dashboard.html" role="button" aria-label="Open Dashboard">
+        Open Dashboard →
+      </a>
+
+      <a class="btn secondary" id="viewAnalytics" href="analytics.html" role="button" aria-label="View Analytics">
+        View Analytics
+      </a>
+    </div>
+
+    <section class="features" aria-hidden="false">
+      <div class="feat">
+        <h4>VM Resource Monitoring</h4>
+        <p>Real-time tracking of CPU, RAM, and I/O usage across all virtual machines</p>
+      </div>
+      <div class="feat">
+        <h4>Task Scheduling</h4>
+        <p>Intelligent task queue with preemption and migration capabilities</p>
+      </div>
+      <div class="feat">
+        <h4>Deadlock Detection</h4>
+        <p>Proactive detection and resolution of deadlock situations</p>
+      </div>
+      <div class="feat">
+        <h4>Auto-scaling</h4>
+        <p>Dynamic resource allocation based on workload demands</p>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // Make taps feel responsive on touch: add a 'pressed' class for touchstart and remove after short delay
+    (function(){
+      function addPressHandlers(el){
+        if(!el) return;
+        // mouse support: :active handles it, but we'll manage touch
+        el.addEventListener('touchstart', ()=>{
+          el.classList.add('pressed');
+        }, {passive:true});
+        el.addEventListener('touchend', ()=>{
+          // keep pressed for tiny moment so user sees it
+          setTimeout(()=> el.classList.remove('pressed'), 120);
+        }, {passive:true});
+        el.addEventListener('touchcancel', ()=> el.classList.remove('pressed'));
+        // also handle keyboard Space/Enter for accessibility
+        el.addEventListener('keydown', (ev)=>{
+          if(ev.key === ' ' || ev.key === 'Enter'){
+            el.classList.add('pressed');
+          }
+        });
+        el.addEventListener('keyup', ()=> el.classList.remove('pressed'));
+      }
+
+      // Hook both CTAs
+      const openDashboard = document.getElementById('openDashboard');
+      const viewAnalytics = document.getElementById('viewAnalytics');
+      [openDashboard, viewAnalytics].forEach(addPressHandlers);
+
+      // Accessibility: ensure anchors behave like buttons and are focusable
+      [openDashboard, viewAnalytics].forEach(a=>{
+        a.setAttribute('tabindex','0');
+      });
+
+      // Optional: prevent accidental double-tap zoom on iOS while keeping normal click behavior
+      document.addEventListener('gesturestart', function (e) {
+        e.preventDefault();
+      });
+
+    })();
+  </script>
+</body>
+</html>

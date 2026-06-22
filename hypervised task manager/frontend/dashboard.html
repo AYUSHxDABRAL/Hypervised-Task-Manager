@@ -1,0 +1,524 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Host Dashboard - Hypervised</title>
+
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <style>
+    /* ---------- Layout & Theme ---------- */
+    :root{
+      --sidebar-bg:#0f2333;
+      --accent:#2563eb;
+      --muted:#6b7a85;
+      --card-bg:#fff;
+      --page-bg:#f3f6f9;
+      --panel-border:rgba(0,0,0,0.04);
+      --success:#16a34a;
+      --warning:#f59e0b;
+      --danger:#ef4444;
+    }
+    html,body{height:100%;margin:0;font-family:Inter,system-ui,Segoe UI,Roboto,"Helvetica Neue",Arial;background:var(--page-bg);color:#0f172a}
+    .app {display:flex;min-height:100vh;align-items:stretch;}
+    aside.sidebar {width:240px;background:var(--sidebar-bg);color:#fff;padding:28px 18px;box-sizing:border-box;flex-shrink:0}
+    aside.sidebar h1{margin:0 0 18px;font-size:22px;font-weight:800}
+    aside.sidebar nav a {display:flex;gap:12px;align-items:center;padding:12px 10px;border-radius:8px;margin-bottom:6px;color:#c9d6df;text-decoration:none;font-weight:600}
+    aside.sidebar nav a.active{background:var(--accent);color:#fff}
+    aside.sidebar nav a:hover{background:rgba(255,255,255,0.04)}
+    aside.sidebar .footer{position:absolute;left:18px;bottom:18px;color:#9aa4af;font-weight:600}
+
+    main {flex:1;padding:28px 36px;overflow:auto;box-sizing:border-box;}
+
+    .page-title{font-size:28px;margin:2px 0 6px;font-weight:800}
+    .page-sub{color:var(--muted);margin-bottom:20px}
+
+    .grid {display:grid; gap:16px}
+    .kpi-row {display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:16px;margin-bottom:20px}
+    .card {background:var(--card-bg);border-radius:12px;padding:18px;border:1px solid var(--panel-border);box-shadow:0 4px 14px rgba(12,28,48,0.04)}
+    .kpi-title{font-size:14px;color:var(--muted);margin-bottom:6px}
+    .kpi-value{font-size:26px;font-weight:800}
+
+    /* Deadlock panel */
+    .deadlock {display:flex;justify-content:space-between;align-items:center;gap:12px}
+    .deadlock-left{flex:1}
+    .deadlock-item{background:#fff;border-radius:10px;padding:14px;border:1px solid rgba(0,0,0,0.03);display:flex;justify-content:space-between;align-items:center}
+
+    /* VM cards grid */
+    .vm-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;margin-top:18px}
+    .vm-card {background:var(--card-bg);border-radius:12px;padding:14px;border:1px solid var(--panel-border);cursor:pointer;transition:transform .12s ease,box-shadow .12s ease}
+    .vm-card:hover{transform:translateY(-6px);box-shadow:0 18px 40px rgba(12,28,48,0.08)}
+    .vm-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+    .badge{padding:6px 10px;border-radius:999px;font-weight:700;font-size:12px}
+    .badge.healthy{background:#ecfdf5;color:var(--success);border:1px solid rgba(16,185,129,0.12)}
+    .badge.warning{background:#fff7ed;color:var(--warning);border:1px solid rgba(245,158,11,0.12)}
+    .badge.critical{background:#fff1f2;color:var(--danger);border:1px solid rgba(239,68,68,0.12)}
+
+    .progress-row{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+    .progress-label{width:72px;color:var(--muted);font-size:13px}
+    .progress-bar {flex:1;height:10px;background:#eef2f6;border-radius:999px;overflow:hidden}
+    .progress-fill{height:100%;border-radius:999px}
+
+    .vm-stats{display:flex;justify-content:space-between;margin-top:12px;color:var(--muted);font-weight:700}
+
+    /* chart container */
+    .chart-card {padding:18px;border-radius:12px;background:var(--card-bg);border:1px solid var(--panel-border);margin-top:20px}
+
+    /* buttons */
+    .btn{padding:9px 14px;border-radius:10px;border:0;cursor:pointer;font-weight:700}
+    .btn.primary{background:var(--accent);color:#fff}
+    .btn.ghost{background:transparent;border:1px solid rgba(0,0,0,0.06)}
+
+    /* responsive tweaks */
+    @media(max-width:900px){
+      aside.sidebar{display:none}
+      main{padding:18px}
+    }
+
+    /* toast */
+    #toast{position:fixed;right:18px;bottom:18px;z-index:4000;padding:10px 14px;border-radius:10px;color:white;display:none}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar" aria-label="Main navigation">
+      <h1>Hypervised</h1>
+      <nav>
+        <a href="index.html">Overview</a>
+        <a class="active" href="dashboard.html">Host Dashboard</a>
+        <a href="task-queue.html">Task Queue</a>
+        <a href="vm-agents.html">VM Agents</a>
+        <a href="analytics.html">Analytics</a>
+        <a href="settings.html">Settings</a>
+      </nav>
+      <div class="footer">Smart Task Scheduler v1.0</div>
+    </aside>
+
+    <main>
+      <div class="page-title">Host Dashboard</div>
+      <div class="page-sub">Real-time overview of all virtual machines and system resources</div>
+
+      <!-- KPI Row -->
+      <div class="kpi-row">
+        <div class="card">
+          <div class="kpi-title">Total VMs</div>
+          <div class="kpi-value" id="kpiTotalVMs">—</div>
+        </div>
+
+        <div class="card">
+          <div class="kpi-title">Active Tasks</div>
+          <div class="kpi-value" id="kpiActiveTasks">—</div>
+          <div style="color:var(--muted);margin-top:8px;font-size:13px" id="kpiActiveDelta"></div>
+        </div>
+
+        <div class="card">
+          <div class="kpi-title">Avg CPU Usage</div>
+          <div class="kpi-value" id="kpiAvgCPU">—</div>
+          <div style="color:var(--muted);margin-top:8px;font-size:13px" id="kpiCpuDelta"></div>
+        </div>
+
+        <div class="card">
+          <div class="kpi-title">Avg RAM Usage</div>
+          <div class="kpi-value" id="kpiAvgRAM">—</div>
+          <div style="color:var(--muted);margin-top:8px;font-size:13px" id="kpiRamDelta"></div>
+        </div>
+      </div>
+
+      <!-- Deadlock -->
+      <div class="card deadlock" style="margin-bottom:14px">
+        <div class="deadlock-left">
+          <div style="font-weight:800;font-size:18px;margin-bottom:8px">Deadlock Detection</div>
+          <div id="deadlockList" style="color:var(--muted)">No active deadlocks detected.</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:12px">
+          <button id="resolveDeadlocksBtn" class="btn primary">Resolve</button>
+        </div>
+      </div>
+
+      <!-- VM Grid -->
+      <div style="font-weight:800;font-size:20px;margin-top:10px;margin-bottom:10px">Virtual Machines</div>
+      <div class="vm-grid" id="vmGrid">
+        <!-- vm cards inserted dynamically -->
+      </div>
+
+      <!-- System Resource Chart -->
+      <div class="chart-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+          <div style="font-weight:800;font-size:18px">System Resource Usage (24h)</div>
+          <div style="color:var(--muted)">Last updated: <span id="lastUpdated">—</span></div>
+        </div>
+        <canvas id="systemChart" height="240"></canvas>
+      </div>
+
+    </main>
+  </div>
+
+  <div id="toast"></div>
+
+  <script>
+    /******************************
+     * Utility & API wrappers
+     ******************************/
+    const API = {
+      async get(path){
+        const r = await fetch(path);
+        if(!r.ok) throw new Error(r.statusText || r.status);
+        return r.json();
+      },
+      async post(path, body){
+        const r = await fetch(path, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body||{}) });
+        if(!r.ok){
+          const txt = await r.text().catch(()=>null);
+          throw new Error(txt || r.statusText || r.status);
+        }
+        try { return await r.json(); } catch(e) { return {}; }
+      }
+    };
+
+    function toast(msg, ok=true){
+      const el = document.getElementById('toast');
+      el.style.display='block';
+      el.style.background = ok ? 'rgba(16,185,129,0.95)' : 'rgba(239,68,68,0.95)';
+      el.textContent = msg;
+      setTimeout(()=> el.style.display='none', 3000);
+    }
+
+    function formatPercent(n){ return (Math.round(n*10)/10) + '%'; }
+    function clamp(v, a=0, b=100){ return Math.max(a, Math.min(b, v)); }
+
+    /******************************
+     * Dashboard state
+     ******************************/
+    let SETTINGS = { system: { refresh_rate: 5 } };
+    let AGENTS = {}; // agent_id -> agent obj
+    let CHART = null;
+    let CHART_DATA = null;
+    let pollTimer = null;
+
+    async function loadSettings(){
+      try {
+        const s = await API.get('/api/v1/settings').catch(()=>null);
+        if(s) SETTINGS = s;
+        return SETTINGS;
+      } catch(e){
+        console.warn('settings load failed', e);
+        return SETTINGS;
+      }
+    }
+
+    /******************************
+     * UI render helpers
+     ******************************/
+    function statusBadgeFor(agent){
+      const cpu = (agent.metrics && agent.metrics.cpu) || 0;
+      const ram = (agent.metrics && agent.metrics.ram) || 0;
+      const io = (agent.metrics && agent.metrics.disk) || 0;
+      const thr = SETTINGS.system?.alert_threshold ?? 80;
+      if(cpu >= 90 || ram >= 90 || io >= 90) return '<span class="badge critical">Critical</span>';
+      if(cpu >= thr || ram >= thr || io >= thr) return '<span class="badge warning">Warning</span>';
+      return '<span class="badge healthy">Healthy</span>';
+    }
+
+    function createProgressBar(percent, color){
+      const safe = clamp(Math.round(percent));
+      return `<div class="progress-bar"><div class="progress-fill" style="width:${safe}%;background:${color}"></div></div>`;
+    }
+
+    function renderVMCard(agent){
+      const id = agent.agent_id;
+      const cpu = agent.metrics?.cpu ?? 0;
+      const ram = agent.metrics?.ram ?? 0;
+      const io = agent.metrics?.disk ?? 0;
+      const activeTasks = agent.queue_len || 0;
+      const completed = agent.completed || 0;
+      const statusBadge = statusBadgeFor(agent);
+      const html = `
+        <div class="vm-card" data-id="${id}" role="button" tabindex="0">
+          <div class="vm-head">
+            <div>
+              <div style="font-weight:800">${agent.name || id}</div>
+              <div style="color:var(--muted);font-size:13px">${agent.agent_id}</div>
+            </div>
+            <div>${statusBadge}</div>
+          </div>
+
+          <div class="progress-row">
+            <div class="progress-label">CPU</div>
+            ${createProgressBar(cpu, cpu>80?'#ef4444':cpu>60?'#f59e0b':'#10b981')}
+            <div style="width:36px;text-align:right;font-weight:700">${Math.round(cpu)}%</div>
+          </div>
+
+          <div class="progress-row">
+            <div class="progress-label">RAM</div>
+            ${createProgressBar(ram, ram>80?'#ef4444':ram>60?'#f59e0b':'#10b981')}
+            <div style="width:36px;text-align:right;font-weight:700">${Math.round(ram)}%</div>
+          </div>
+
+          <div class="progress-row">
+            <div class="progress-label">I/O</div>
+            ${createProgressBar(io, io>80?'#ef4444':io>60?'#f59e0b':'#10b981')}
+            <div style="width:36px;text-align:right;font-weight:700">${Math.round(io)}%</div>
+          </div>
+
+          <div class="vm-stats">
+            <div style="color:var(--muted);font-size:13px">Active Tasks</div>
+            <div style="font-weight:800">${activeTasks}</div>
+            <div style="color:var(--muted);font-size:13px">Completed</div>
+            <div style="font-weight:800">${completed}</div>
+          </div>
+        </div>
+      `;
+      return html;
+    }
+
+    function renderVMGrid(){
+      const container = document.getElementById('vmGrid');
+      container.innerHTML = '';
+      const agents = Object.values(AGENTS);
+      if(agents.length === 0){
+        container.innerHTML = '<div class="card" style="grid-column:1/-1;color:var(--muted)">No VM agents connected. Ask your VMs to run the agent and register with the controller.</div>';
+        return;
+      }
+      for(const a of agents){
+        const node = document.createElement('div');
+        node.innerHTML = renderVMCard(a);
+        container.appendChild(node.firstElementChild);
+      }
+
+      // attach click handler to vm cards (open VM Agents page with hash)
+      container.querySelectorAll('.vm-card').forEach(el=>{
+        el.addEventListener('click', ()=>{
+          const aid = el.dataset.id;
+          window.location.href = `vm-agents.html#${aid}`;
+        });
+        el.addEventListener('keydown', (ev)=>{
+          if(ev.key === 'Enter' || ev.key === ' ') el.click();
+        });
+      });
+    }
+
+    /******************************
+     * KPIs
+     ******************************/
+    function computeKPIs(){
+      const agents = Object.values(AGENTS);
+      const totalVMs = agents.length;
+      let activeTasks = 0;
+      let cpuSum = 0, ramSum = 0, countMetrics = 0;
+      for(const a of agents){
+        activeTasks += a.queue_len || 0;
+        if(a.metrics){
+          if(typeof a.metrics.cpu === 'number'){ cpuSum += a.metrics.cpu; }
+          if(typeof a.metrics.ram === 'number'){ ramSum += a.metrics.ram; }
+          countMetrics++;
+        }
+      }
+      const avgCPU = countMetrics ? Math.round(cpuSum / countMetrics) : 0;
+      const avgRAM = countMetrics ? Math.round(ramSum / countMetrics) : 0;
+      return { totalVMs, activeTasks, avgCPU, avgRAM };
+    }
+
+    function renderKPIs(){
+      const k = computeKPIs();
+      document.getElementById('kpiTotalVMs').textContent = k.totalVMs;
+      document.getElementById('kpiActiveTasks').textContent = k.activeTasks;
+      document.getElementById('kpiAvgCPU').textContent = `${k.avgCPU}%`;
+      document.getElementById('kpiAvgRAM').textContent = `${k.avgRAM}%`;
+
+      // optional deltas (small demonstration, could hold history)
+      document.getElementById('kpiActiveDelta').textContent = '';
+      document.getElementById('kpiCpuDelta').textContent = '';
+      document.getElementById('kpiRamDelta').textContent = '';
+    }
+
+    /******************************
+     * Deadlock handling
+     ******************************/
+    async function loadDeadlocks(){
+      try {
+        const dl = await API.get('/api/v1/deadlocks').catch(()=>[]);
+        const el = document.getElementById('deadlockList');
+        if(!dl || dl.length === 0){
+          el.textContent = 'No active deadlocks detected.';
+        } else {
+          // render simple list
+          el.innerHTML = dl.map(d=>`<div class="deadlock-item"><div><strong>${d.vm || d.agent || 'VM'}</strong> &nbsp; <span style="color:var(--muted)">${d.severity || 'High'}</span><div style="color:var(--muted);font-size:13px">${d.tasks ? 'Tasks: '+(d.tasks.join(', ')) : ''}</div></div><div style="color:var(--danger);font-weight:700">${d.age || ''}</div></div>`).join('');
+        }
+      } catch(e){
+        console.warn('deadlocks error', e);
+      }
+    }
+
+    async function resolveDeadlocks(){
+      try {
+        document.getElementById('resolveDeadlocksBtn').disabled = true;
+        await API.post('/api/v1/deadlocks/resolve', {});
+        toast('Deadlock resolution attempted', true);
+        setTimeout(()=> loadDeadlocks(), 500);
+      } catch(e){
+        toast('Failed to resolve deadlocks', false);
+      } finally {
+        document.getElementById('resolveDeadlocksBtn').disabled = false;
+      }
+    }
+
+    /******************************
+     * Load agents & tasks & analytics
+     ******************************/
+    async function loadAgents(){
+      try {
+        const list = await API.get('/api/v1/agents').catch(()=>[]);
+        // convert to map
+        const newMap = {};
+        (list||[]).forEach(a=>{
+          newMap[a.agent_id] = a;
+        });
+        AGENTS = newMap;
+        renderVMGrid();
+        renderKPIs();
+      } catch(e){
+        console.warn('loadAgents failed', e);
+      }
+    }
+
+    async function loadTasksCount(){
+      try {
+        const tasks = await API.get('/api/v1/tasks').catch(()=>[]);
+        // compute active tasks (running/pending/queued)
+        const active = (tasks||[]).filter(t=>t.status === 'pending' || t.status === 'queued' || t.status === 'running').length;
+        // update KPI
+        document.getElementById('kpiActiveTasks').textContent = active;
+      } catch(e){
+        console.warn('loadTasks failed', e);
+      }
+    }
+
+    async function loadAnalyticsAndRenderChart(){
+      try {
+        const a = await API.get('/api/v1/analytics').catch(()=>null);
+        const lastUpdatedEl = document.getElementById('lastUpdated');
+        if(!a){
+          // fallback demo
+          a = {
+            system_performance: {
+              labels: ["00:00","04:00","08:00","12:00","16:00","20:00"],
+              throughput: [800,880,1050,1300,1100,900],
+              latency: [15,14,13,12,13,14]
+            }
+          };
+        }
+        const perf = a.system_performance || a.systemPerformance || a.systemPerformance || a.system_performance;
+        const labels = perf.labels || ["00","04","08","12","16","20"];
+        const throughput = perf.throughput || perf.throughput || perf.throughput || [800,880,1050,1300,1100,900];
+        const latency = perf.latency || perf.latency || [15,14,13,12,13,14];
+
+        renderChart(labels, throughput, latency);
+        lastUpdatedEl.textContent = new Date().toLocaleTimeString();
+      } catch(e){
+        console.warn('analytics error', e);
+      }
+    }
+
+    /******************************
+     * Chart rendering (Chart.js)
+     ******************************/
+    function renderChart(labels, throughput, latency){
+      const ctx = document.getElementById('systemChart').getContext('2d');
+      if(CHART) {
+        // update datasets
+        CHART.data.labels = labels;
+        CHART.data.datasets[0].data = throughput;
+        CHART.data.datasets[1].data = latency;
+        CHART.update();
+        return;
+      }
+
+      CHART_DATA = {
+        labels: labels,
+        datasets: [
+          {
+            label: 'Throughput',
+            data: throughput,
+            borderColor: '#2563eb',
+            backgroundColor: 'rgba(37,99,235,0.06)',
+            yAxisID: 'y'
+          },
+          {
+            label: 'Latency',
+            data: latency,
+            borderColor: '#06b6d4',
+            backgroundColor: 'rgba(6,182,212,0.06)',
+            yAxisID: 'y1'
+          }
+        ]
+      };
+
+      CHART = new Chart(ctx, {
+        type: 'line',
+        data: CHART_DATA,
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: {mode:'index', intersect:false},
+          stacked: false,
+          scales: {
+            x: { display:true, title: { display:false } },
+            y: {
+              type: 'linear',
+              display: true,
+              position: 'left',
+              title: { display: true, text: 'Tasks/min' }
+            },
+            y1: {
+              type: 'linear',
+              display: true,
+              position: 'right',
+              grid: { drawOnChartArea: false },
+              title: { display: true, text: 'Latency (ms)' }
+            }
+          },
+          plugins: {
+            legend: { position: 'bottom' }
+          }
+        }
+      });
+    }
+
+    /******************************
+     * Poll loop
+     ******************************/
+    async function pollOnce(){
+      await loadAgents();
+      await loadTasksCount();
+      await loadDeadlocks();
+      await loadAnalyticsAndRenderChart();
+    }
+
+    async function startPolling(){
+      // load settings for refresh rate
+      await loadSettings();
+      const interval = (SETTINGS.system?.refresh_rate || 5) * 1000;
+      if(pollTimer) clearInterval(pollTimer);
+      pollOnce(); // initial immediate
+      pollTimer = setInterval(pollOnce, Math.max(2000, interval));
+    }
+
+    /******************************
+     * Init
+     ******************************/
+    document.getElementById('resolveDeadlocksBtn').addEventListener('click', resolveDeadlocks);
+
+    (function init(){
+      startPolling();
+      // quick fetch of agents etc.
+      loadAgents();
+      loadAnalyticsAndRenderChart();
+    })();
+
+    // expose for debug
+    window.__dashboard = { loadAgents, loadAnalyticsAndRenderChart, renderVMGrid };
+  </script>
+</body>
+</html>

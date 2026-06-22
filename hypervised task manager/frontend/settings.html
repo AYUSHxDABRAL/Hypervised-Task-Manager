@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Settings — Hypervised</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <link rel="stylesheet" href="common.css" />
+</head>
+<body>
+  <div class="sidebar">
+    <div class="logo">Hypervised</div>
+    <a href="index.html">Overview</a>
+    <a href="dashboard.html">Host Dashboard</a>
+    <a href="task-queue.html">Task Queue</a>
+    <a href="vm-agents.html">VM Agents</a>
+    <a href="analytics.html">Analytics</a>
+    <a href="settings.html" class="active">Settings</a>
+  </div>
+
+  <div class="main-content">
+    <div class="page-title">Settings</div>
+    <div class="subtitle">Control the scheduler, deadlock detection and runtime behavior</div>
+
+    <div class="card container-card">
+      <div class="grid-2">
+        <div>
+          <label class="label">System refresh rate (seconds)</label>
+          <input id="refreshRate" class="input-box" type="number" min="1" />
+          <div class="help">How often the UI/backend check metrics and scheduling decisions.</div>
+        </div>
+        <div>
+          <label class="label">Max VMs allowed</label>
+          <input id="maxVms" class="input-box" type="number" min="1" />
+          <div class="help">Maximum VM agents the controller will consider.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card container-card">
+      <label class="label">Scheduling algorithm</label>
+      <select id="algorithm" class="input-box">
+        <option>Round Robin</option>
+        <option>Priority</option>
+        <option>Shortest Job First</option>
+        <option>Weighted</option>
+        <option>Random</option>
+      </select>
+      <div class="help">Choose the scheduling policy. Parameters below are algorithm-specific.</div>
+
+      <div class="param-actions">
+        <button id="rndParamsBtn" class="btn ghost">Randomize params</button>
+        <button id="resetParamsBtn" class="btn ghost">Reset params</button>
+        <button id="saveSettingsBtn" class="btn">Save changes</button>
+      </div>
+
+      <div id="algoParams" class="algo-params">
+        <label class="label">Time quantum (ms)</label>
+        <input id="timeQuantum" class="input-box" type="number" min="1" />
+        <div class="help">Used by Round Robin. Smaller = faster preemption.</div>
+
+        <label class="label">Weights (comma separated)</label>
+        <input id="weights" class="input-box" placeholder="1,1,1" />
+        <div class="help">Used by Weighted scheduler. Provide one weight per agent or leave default.</div>
+
+        <label class="label">Burst time sample (ms)</label>
+        <input id="burstSample" class="input-box" type="number" min="1" />
+        <div class="help">Used by SJF fallback when task burst_time is not provided.</div>
+      </div>
+    </div>
+
+    <div class="card container-card">
+      <div class="grid-2">
+        <div>
+          <label class="label">Enable preemption</label>
+          <select id="preemption" class="input-box">
+            <option value="true">Enabled</option>
+            <option value="false">Disabled</option>
+          </select>
+          <div class="help">Allow higher-priority tasks to interrupt running tasks.</div>
+        </div>
+        <div>
+          <label class="label">Enable migration</label>
+          <select id="migration" class="input-box">
+            <option value="true">Enabled</option>
+            <option value="false">Disabled</option>
+          </select>
+          <div class="help">Automatically migrate tasks between VMs for load balancing.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card container-card">
+      <label class="label">Deadlock detection</label>
+      <div class="grid-2">
+        <div>
+          <select id="deadlockDetection" class="input-box">
+            <option value="true">Automatic Detection</option>
+            <option value="false">Disabled</option>
+          </select>
+          <div class="help">Continuously monitor for potential deadlocks.</div>
+        </div>
+        <div>
+          <label class="label">Detection interval (seconds)</label>
+          <input id="deadlockInterval" class="input-box" type="number" min="1" />
+          <div class="help">How frequently the detector runs.</div>
+        </div>
+      </div>
+
+      <div class="help small">Note: Automatic resolution is not enabled here to avoid accidental task termination. Use the Deadlocks panel to resolve manually.</div>
+    </div>
+
+    <div style="height:40px"></div>
+  </div>
+
+  <script src="common.js"></script>
+  <script src="settings.js"></script>
+</body>
+</html>

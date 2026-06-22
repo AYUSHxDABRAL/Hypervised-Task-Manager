@@ -1,0 +1,492 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Task Queue — Hypervised</title>
+
+  <!-- Embedded styles so file is self-contained -->
+  <style>
+    :root{
+      --sidebar-bg:#091726;
+      --accent:#2e7df6;
+      --accent-2:#1fb6ff;
+      --muted:#6b7280;
+      --card:#ffffff;
+      --page:#f5f8fb;
+      --danger:#ef4444;
+      --success:#10b981;
+      --warning:#f59e0b;
+      --glass: rgba(255,255,255,0.6);
+      --shadow: 0 8px 22px rgba(8,15,30,0.06);
+      --radius:12px;
+    }
+    html,body{height:100%;margin:0;font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial;background:var(--page);color:#071229}
+    .app{display:flex;min-height:100vh}
+    /* Sidebar */
+    aside.sidebar{width:240px;background:var(--sidebar-bg);color:#e6eef9;padding:28px 18px;box-shadow:inset -1px 0 0 rgba(255,255,255,0.02)}
+    aside.sidebar .brand{font-weight:800;font-size:20px;margin-bottom:18px}
+    aside.sidebar nav a{display:flex;align-items:center;padding:10px 12px;margin-bottom:8px;border-radius:10px;color:rgba(255,255,255,0.85);text-decoration:none;font-weight:600}
+    aside.sidebar nav a:hover{background:rgba(255,255,255,0.03)}
+    aside.sidebar nav a.active{background:var(--accent);color:#fff;box-shadow:0 6px 18px rgba(46,125,246,0.14)}
+    aside.sidebar .footer{position:absolute;bottom:18px;left:18px;color:rgba(255,255,255,0.55);font-weight:700}
+
+    /* Main area */
+    main{flex:1;padding:28px 36px;overflow:auto}
+    .header{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+    .title{font-size:28px;font-weight:800;margin:0}
+    .subtitle{color:var(--muted);margin-top:4px;font-weight:500}
+    .toolbar{display:flex;gap:12px;align-items:center}
+
+    .btn{border:0;padding:10px 14px;border-radius:10px;cursor:pointer;font-weight:700}
+    .btn.primary{background:linear-gradient(90deg,var(--accent),var(--accent-2));color:#fff;box-shadow:var(--shadow);transition:transform .12s ease}
+    .btn.primary:hover{transform:translateY(-2px)}
+    .btn.ghost{background:transparent;border:1px solid rgba(7,18,41,0.06);color:#071229}
+    .btn.small{padding:8px 10px;font-size:13px}
+
+    /* KPI tiles */
+    .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin:18px 0 24px}
+    .tile{background:var(--card);padding:16px;border-radius:12px;box-shadow:var(--shadow);border:1px solid rgba(9,23,38,0.04)}
+    .tile .label{color:var(--muted);font-weight:700;margin-bottom:6px}
+    .tile .value{font-size:22px;font-weight:900}
+
+    /* Table */
+    .panel{background:var(--card);border-radius:12px;padding:0;border:1px solid rgba(9,23,38,0.04);box-shadow:var(--shadow);overflow:hidden}
+    table{width:100%;border-collapse:collapse}
+    thead th{padding:14px 18px;text-align:left;background:#fbfdff;color:var(--muted);font-weight:800;border-bottom:1px solid rgba(9,23,38,0.04)}
+    tbody td{padding:12px 18px;border-bottom:1px solid rgba(9,23,38,0.03);vertical-align:middle}
+    tbody tr:last-child td{border-bottom:none}
+
+    .badge{display:inline-block;padding:6px 10px;border-radius:999px;font-weight:800;font-size:12px}
+    .badge.running{background:rgba(16,185,129,0.12);color:var(--success)}
+    .badge.pending{background:rgba(99,102,241,0.06);color:#334155}
+    .badge.paused{background:rgba(148,163,184,0.08);color:#475569}
+    .badge.failed{background:rgba(239,68,68,0.08);color:var(--danger)}
+
+    .actions{display:flex;gap:8px}
+    .icon{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:8px;border:1px solid rgba(9,23,38,0.04);background:#fff;cursor:pointer}
+
+    /* modal */
+    .backdrop{display:none;position:fixed;inset:0;background:rgba(2,6,23,0.45);align-items:center;justify-content:center;z-index:4000}
+    .modal{background:var(--card);width:96%;max-width:760px;border-radius:12px;padding:18px;box-shadow:0 20px 50px rgba(2,6,23,0.25)}
+    .form-row{margin-bottom:12px}
+    label{display:block;color:var(--muted);font-weight:700;margin-bottom:6px}
+    input[type="text"],input[type="number"],select,textarea{width:100%;padding:10px;border-radius:8px;border:1px solid rgba(9,23,38,0.06);background:#fbfdff}
+    .flex{display:flex;gap:12px;align-items:center}
+    .right{display:flex;gap:10px;align-items:center}
+    .helper{font-size:13px;color:var(--muted)}
+
+    /* toast */
+    #toast{position:fixed;right:20px;bottom:20px;padding:10px 14px;border-radius:10px;color:#fff;display:none;z-index:5000}
+
+    /* responsive */
+    @media(max-width:900px){
+      aside.sidebar{display:none}
+      .title{font-size:22px}
+      table thead th{display:none}
+      tbody td{display:block;padding:12px}
+      tbody tr{margin-bottom:10px;background:#fff;border-radius:10px}
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar" aria-label="Main navigation">
+      <div class="brand">Hypervised</div>
+      <nav>
+        <a href="index.html">Overview</a>
+        <a href="dashboard.html">Host Dashboard</a>
+        <a class="active" href="task-queue.html">Task Queue</a>
+        <a href="vm-agents.html">VM Agents</a>
+        <a href="analytics.html">Analytics</a>
+        <a href="settings.html">Settings</a>
+      </nav>
+      <div class="footer">Smart Task Scheduler v1.0</div>
+    </aside>
+
+    <main role="main">
+      <div class="header">
+        <div>
+          <div class="title">Task Queue</div>
+          <div class="subtitle">Manage task execution, preemption, migration and view live status</div>
+        </div>
+
+        <div class="toolbar">
+          <button id="btnNew" class="btn primary">▶ New Task</button>
+          <button id="btnRefresh" class="btn ghost small">Refresh</button>
+        </div>
+      </div>
+
+      <div class="tiles" id="kpis">
+        <div class="tile">
+          <div class="label">Running</div>
+          <div class="value" id="k_running">—</div>
+        </div>
+        <div class="tile">
+          <div class="label">Pending</div>
+          <div class="value" id="k_pending">—</div>
+        </div>
+        <div class="tile">
+          <div class="label">Paused</div>
+          <div class="value" id="k_paused">—</div>
+        </div>
+        <div class="tile">
+          <div class="label">Avg CPU (tasks)</div>
+          <div class="value" id="k_avg">—</div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <table aria-describedby="task-table">
+          <thead>
+            <tr>
+              <th>Task ID</th>
+              <th>Name / Command</th>
+              <th>VM</th>
+              <th>Status</th>
+              <th>Priority</th>
+              <th>CPU %</th>
+              <th>RAM (MB)</th>
+              <th>Started</th>
+              <th style="width:140px;text-align:center">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="taskBody">
+            <!-- rows injected -->
+          </tbody>
+        </table>
+      </div>
+    </main>
+  </div>
+
+  <!-- Modal create -->
+  <div id="modal" class="backdrop" aria-hidden="true">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <h3 id="modalTitle" style="margin-top:0">Create New Task</h3>
+
+      <div class="form-row">
+        <label for="t_name">Task name</label>
+        <input id="t_name" type="text" placeholder="Data Processing" />
+      </div>
+
+      <div class="form-row">
+        <label for="t_cmd">Command</label>
+        <input id="t_cmd" type="text" placeholder="python3 worker.py" />
+      </div>
+
+      <div class="form-row flex">
+        <div style="flex:1">
+          <label for="t_args">Args (comma separated)</label>
+          <input id="t_args" type="text" placeholder="input.csv,output.csv" />
+        </div>
+
+        <div style="width:170px">
+          <label for="t_prio">Priority (0 - 10)</label>
+          <input id="t_prio" type="number" min="0" max="10" value="5">
+        </div>
+      </div>
+
+      <div class="form-row flex">
+        <div style="flex:1">
+          <label for="t_pref">Preferred VM</label>
+          <select id="t_pref">
+            <option value="">(Any)</option>
+          </select>
+        </div>
+
+        <div style="width:230px">
+          <label>&nbsp;</label>
+          <div style="display:flex;gap:8px;align-items:center">
+            <label class="helper" style="flex:1"><input id="t_random" type="checkbox"> Randomize inputs</label>
+            <button id="btnRandom" class="btn ghost small">Randomize now</button>
+          </div>
+        </div>
+      </div>
+
+      <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:10px">
+        <button id="btnCancel" class="btn ghost">Cancel</button>
+        <button id="btnCreate" class="btn primary">Create Task</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+
+  <!-- Script -->
+  <script>
+  (function(){
+    // ---------- Helpers ----------
+    const apiGet = async (path) => {
+      const r = await fetch(path, {cache:'no-store'});
+      if(!r.ok) throw new Error(await r.text().catch(()=>r.statusText));
+      return r.json();
+    };
+    const apiPost = async (path, body) => {
+      const r = await fetch(path, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body||{})});
+      if(!r.ok) throw new Error(await r.text().catch(()=>r.statusText));
+      try { return await r.json(); } catch(e){ return {}; }
+    };
+    const toast = (msg, ok=true) => {
+      const t = document.getElementById('toast');
+      t.style.display='block';
+      t.style.background = ok ? 'linear-gradient(90deg,#10b981,#06b6d4)' : 'linear-gradient(90deg,#ef4444,#f97316)';
+      t.textContent = msg;
+      setTimeout(()=> t.style.display='none', 3000);
+    };
+
+    // ---------- DOM ----------
+    const taskBody = document.getElementById('taskBody');
+    const kRunning = document.getElementById('k_running');
+    const kPending = document.getElementById('k_pending');
+    const kPaused = document.getElementById('k_paused');
+    const kAvg = document.getElementById('k_avg');
+    const btnNew = document.getElementById('btnNew');
+    const btnRefresh = document.getElementById('btnRefresh');
+
+    // modal elements
+    const modal = document.getElementById('modal');
+    const t_name = document.getElementById('t_name');
+    const t_cmd = document.getElementById('t_cmd');
+    const t_args = document.getElementById('t_args');
+    const t_prio = document.getElementById('t_prio');
+    const t_pref = document.getElementById('t_pref');
+    const t_random = document.getElementById('t_random');
+    const btnRandom = document.getElementById('btnRandom');
+    const btnCancel = document.getElementById('btnCancel');
+    const btnCreate = document.getElementById('btnCreate');
+
+    let agents = [];
+    let tasks = [];
+    let refreshTimer = null;
+
+    // ---------- UI building ----------
+    function createActionButton(title, content, onClick){
+      const btn = document.createElement('button');
+      btn.className = 'icon';
+      btn.title = title;
+      btn.innerHTML = content;
+      btn.onclick = onClick;
+      return btn;
+    }
+
+    function statusBadge(s){
+      s = (s||'').toLowerCase();
+      if(s.includes('running')) return `<span class="badge running">Running</span>`;
+      if(s.includes('paused')) return `<span class="badge paused">Paused</span>`;
+      if(s.includes('failed') || s.includes('error') || s.includes('terminated')) return `<span class="badge failed">${s}</span>`;
+      return `<span class="badge pending">${s || 'pending'}</span>`;
+    }
+
+    function render(){
+      taskBody.innerHTML = '';
+      let running=0, pending=0, paused=0;
+      let cpuVals = [];
+
+      (tasks||[]).forEach(t=>{
+        const tr = document.createElement('tr');
+
+        const idTd = document.createElement('td');
+        idTd.textContent = t.task_id || '-';
+        tr.appendChild(idTd);
+
+        const nameTd = document.createElement('td');
+        nameTd.innerHTML = `<div style="font-weight:700">${t.name || t.command || '-'}</div><div style="color:var(--muted);font-size:13px">${(t.command||'') + ' ' + ((t.args||[]).join(' '))}</div>`;
+        tr.appendChild(nameTd);
+
+        const vmTd = document.createElement('td');
+        vmTd.textContent = t.assigned_to || t.preferred_agent || '-';
+        tr.appendChild(vmTd);
+
+        const statusTd = document.createElement('td');
+        statusTd.innerHTML = statusBadge(t.status);
+        tr.appendChild(statusTd);
+
+        const prioTd = document.createElement('td');
+        prioTd.textContent = (t.priority !== undefined ? t.priority : '-');
+        tr.appendChild(prioTd);
+
+        const cpuTd = document.createElement('td');
+        cpuTd.textContent = (t.cpu_percent !== undefined ? t.cpu_percent + '%' : '-');
+        tr.appendChild(cpuTd);
+
+        const ramTd = document.createElement('td');
+        ramTd.textContent = (t.ram_mb !== undefined ? t.ram_mb : '-');
+        tr.appendChild(ramTd);
+
+        const startedTd = document.createElement('td');
+        startedTd.textContent = t.started_at ? new Date(t.started_at*1000).toLocaleTimeString() : '-';
+        tr.appendChild(startedTd);
+
+        const actionsTd = document.createElement('td');
+        actionsTd.style.textAlign = 'center';
+
+        const wrap = document.createElement('div');
+        wrap.className = 'actions';
+
+        // Pause/Preempt
+        const pauseBtn = createActionButton('Pause / Preempt', '⏸', ()=> onPause(t.task_id));
+        // Migrate (recreate on chosen VM)
+        const migrateBtn = createActionButton('Migrate', '➡', ()=> onMigrate(t));
+        // Terminate
+        const killBtn = createActionButton('Terminate', '✖', ()=> onTerminate(t.task_id));
+        // View output
+        const outBtn = createActionButton('View output', '🛈', ()=> onView(t));
+
+        wrap.appendChild(pauseBtn);
+        wrap.appendChild(migrateBtn);
+        wrap.appendChild(killBtn);
+        wrap.appendChild(outBtn);
+
+        actionsTd.appendChild(wrap);
+        tr.appendChild(actionsTd);
+
+        taskBody.appendChild(tr);
+
+        // stats
+        const st = (t.status||'').toLowerCase();
+        if(st.includes('running')) running++;
+        else if(st.includes('paused')) paused++;
+        else pending++;
+
+        if(typeof t.cpu_percent === 'number') cpuVals.push(t.cpu_percent);
+      });
+
+      kRunning.textContent = running;
+      kPending.textContent = pending;
+      kPaused.textContent = paused;
+      kAvg.textContent = cpuVals.length ? (Math.round(cpuVals.reduce((a,b)=>a+b,0)/cpuVals.length) + '%') : '-';
+    }
+
+    // ---------- Actions ----------
+    async function onPause(taskId){
+      if(!confirm('Send pause/preempt for ' + taskId + '?')) return;
+      try{
+        await apiPost('/api/v1/tasks/' + encodeURIComponent(taskId) + '/pause', {});
+        toast('Preempt requested');
+        await fetchAll();
+      }catch(e){ toast('Error: ' + e.message, false); }
+    }
+
+    async function onTerminate(taskId){
+      if(!confirm('Terminate ' + taskId + '?')) return;
+      try{
+        await apiPost('/api/v1/tasks/' + encodeURIComponent(taskId) + '/terminate', {});
+        toast('Terminate requested');
+        await fetchAll();
+      }catch(e){ toast('Error: ' + e.message, false); }
+    }
+
+    async function onMigrate(task){
+      const target = prompt('Enter target agent_id (leave blank = random):', '');
+      let chosen = target && target.trim() ? target.trim() : null;
+      if(!chosen && agents.length) chosen = agents[Math.floor(Math.random()*agents.length)].agent_id;
+      if(!chosen){ toast('No agents available', false); return; }
+      if(!confirm(`Migrate ${task.task_id} → ${chosen}?`)) return;
+      try{
+        await apiPost('/api/v1/tasks/' + encodeURIComponent(task.task_id) + '/terminate', {});
+        const body = { command: task.command || task.name || 'task', args: task.args || [], priority: task.priority || 0, preferred_agent: chosen, name: task.name || task.command || 'task' };
+        const resp = await apiPost('/api/v1/tasks', body);
+        toast('Migrated (new ' + (resp.task_id||'task') + ')');
+        await fetchAll();
+      }catch(e){ toast('Migration error: ' + e.message, false); }
+    }
+
+    function onView(task){
+      alert('Output for ' + task.task_id + ':\n\n' + (task.output || '(no output)'));
+    }
+
+    // ---------- Create Task ----------
+    function openModal(){
+      populateAgentOptions();
+      modal.style.display = 'flex';
+      modal.setAttribute('aria-hidden','false');
+      if(t_random.checked) randomizeForm();
+    }
+    function closeModal(){ modal.style.display = 'none'; modal.setAttribute('aria-hidden','true'); }
+
+    function randomizeForm(){
+      const names = ['DataProc','Batch-ETL','ReportGen','ML-Train','Backup','Cleanup','Sync'];
+      const name = names[Math.floor(Math.random()*names.length)];
+      const commands = ['python3 worker.py','/bin/sleep','/bin/echo "hi"'];
+      t_name.value = name;
+      t_cmd.value = commands[Math.floor(Math.random()*commands.length)];
+      t_args.value = (Math.floor(Math.random()*999) + 1) + ',job';
+      t_prio.value = Math.floor(Math.random()*11);
+      if(agents.length) t_pref.value = agents[Math.floor(Math.random()*agents.length)].agent_id;
+    }
+
+    btnRandom.addEventListener('click', randomizeForm);
+    btnNew.addEventListener('click', openModal);
+    btnCancel.addEventListener('click', ()=> closeModal());
+
+    btnCreate.addEventListener('click', async ()=>{
+      const name = (t_name.value || t_cmd.value || 'task').trim();
+      const command = (t_cmd.value || 'echo').trim();
+      const args = (t_args.value || '').split(',').map(s=>s.trim()).filter(Boolean);
+      const priority = parseInt(t_prio.value || 0, 10);
+      const preferred_agent = t_pref.value || undefined;
+      const body = { name, command, args, priority, preferred_agent };
+
+      try{
+        btnCreate.disabled = true;
+        const resp = await apiPost('/api/v1/tasks', body);
+        toast('Task created: ' + (resp.task_id || 'ok'));
+        closeModal();
+        await fetchAll();
+      }catch(e){ toast('Create failed: ' + e.message, false); }
+      finally{ btnCreate.disabled = false; }
+    });
+
+    // ---------- Data fetch ----------
+    async function fetchAgents(){
+      try{
+        agents = await apiGet('/api/v1/agents');
+      }catch(e){
+        agents = [];
+      }
+      populateAgentOptions();
+    }
+
+    function populateAgentOptions(){
+      t_pref.innerHTML = '<option value="">(Any)</option>';
+      agents.forEach(a=>{
+        const o = document.createElement('option');
+        o.value = a.agent_id;
+        o.textContent = `${a.name} (${a.agent_id})`;
+        t_pref.appendChild(o);
+      });
+    }
+
+    async function fetchTasks(){
+      try{
+        tasks = await apiGet('/api/v1/tasks');
+      }catch(e){
+        tasks = [];
+        toast('Failed to load tasks', false);
+      }
+      render();
+    }
+
+    async function fetchAll(){
+      await Promise.allSettled([fetchAgents(), fetchTasks()]);
+    }
+
+    // ---------- intervals ----------
+    btnRefresh.addEventListener('click', ()=> fetchAll());
+
+    // refresh loop based on settings or default 5s
+    (function startRefresh(){
+      fetchAll();
+      refreshTimer = setInterval(fetchAll, 5000);
+    })();
+
+    // keyboard ESC to close modal
+    document.addEventListener('keydown', (ev)=>{ if(ev.key === 'Escape') closeModal() });
+
+    // initialize
+    fetchAll();
+
+  })();
+  </script>
+</body>
+</html>

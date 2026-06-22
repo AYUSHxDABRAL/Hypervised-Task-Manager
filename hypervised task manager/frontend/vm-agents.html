@@ -1,0 +1,519 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>VM Agents — Hypervised</title>
+
+<!-- Chart.js CDN (for simple charts) -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+:root{
+  --sidebar-bg:#0f2333;
+  --accent:#2563eb;
+  --muted:#6b7a85;
+  --card:#fff;
+  --page:#f3f6f9;
+  --panel-border:rgba(0,0,0,0.04);
+  --success:#10b981;
+  --warning:#f59e0b;
+  --danger:#ef4444;
+}
+html,body{height:100%;margin:0;font-family:Inter,system-ui,Segoe UI,Roboto,Arial;background:var(--page);color:#0f172a}
+.app {display:flex;min-height:100vh;align-items:stretch;}
+aside.sidebar {width:240px;background:var(--sidebar-bg);color:#fff;padding:28px 18px;flex-shrink:0}
+aside.sidebar h1{margin:0 0 18px;font-size:22px;font-weight:800}
+aside.sidebar nav a {display:flex;gap:12px;align-items:center;padding:12px 10px;border-radius:8px;margin-bottom:6px;color:#c9d6df;text-decoration:none;font-weight:600}
+aside.sidebar nav a.active{background:var(--accent);color:#fff}
+main {flex:1;padding:28px 36px;overflow:auto;box-sizing:border-box;}
+.page-title{font-size:28px;margin:2px 0 6px;font-weight:800}
+.page-sub{color:var(--muted);margin-bottom:20px}
+
+.layout {display:grid;grid-template-columns:320px 1fr;gap:18px;}
+@media(max-width:980px){ .layout {grid-template-columns:1fr; } aside.sidebar{display:none;} }
+
+.card {background:var(--card);border-radius:12px;padding:14px;border:1px solid var(--panel-border);box-shadow:0 6px 18px rgba(12,28,48,0.04)}
+.agent-list {display:flex;flex-direction:column;gap:10px; max-height:70vh; overflow:auto; padding-right:6px}
+.agent-row {display:flex;align-items:center;justify-content:space-between;padding:10px;border-radius:10px;cursor:pointer;border:1px solid transparent}
+.agent-row:hover {background:rgba(0,0,0,0.02)}
+.agent-row.active {background:linear-gradient(90deg,var(--accent),#2fb0ff);color:white;box-shadow:0 8px 22px rgba(37,99,235,0.12)}
+
+.agent-meta {display:flex;gap:10px;flex-direction:column}
+.agent-name {font-weight:800}
+.agent-id {color:var(--muted);font-size:13px}
+
+.badge {padding:6px 10px;border-radius:999px;font-weight:700;font-size:12px}
+.badge.healthy{background:#ecfdf5;color:var(--success)}
+.badge.warning{background:#fff7ed;color:var(--warning)}
+.badge.critical{background:#fff1f2;color:var(--danger)}
+
+.metrics {display:flex;gap:12px;margin-top:8px}
+.metric {flex:1;background:#fbfdff;border-radius:10px;padding:8px;border:1px solid rgba(0,0,0,0.03)}
+.metric .m-label{color:var(--muted);font-size:13px}
+.metric .m-value{font-weight:900;font-size:18px}
+
+.agent-detail {display:flex;flex-direction:column;gap:12px}
+.section-row {display:flex;gap:12px}
+.section-left {flex:1}
+.section-right {width:380px}
+
+.table {width:100%;border-collapse:collapse}
+.table thead th{padding:10px 12px;text-align:left;background:#fbfdff;color:var(--muted);font-weight:700;border-bottom:1px solid rgba(0,0,0,0.04)}
+.table tbody td{padding:10px 12px;border-bottom:1px solid rgba(0,0,0,0.03);vertical-align:middle}
+
+.controls {display:flex;gap:8px;align-items:center}
+
+.btn{padding:8px 12px;border-radius:10px;border:0;cursor:pointer;font-weight:700}
+.btn.primary{background:var(--accent);color:white}
+.btn.ghost{background:transparent;border:1px solid rgba(0,0,0,0.06)}
+
+#toast{position:fixed;right:18px;bottom:18px;padding:10px 14px;border-radius:10px;color:white;display:none;z-index:4000}
+</style>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar" aria-label="Main navigation">
+      <h1>Hypervised</h1>
+      <nav>
+        <a href="index.html">Overview</a>
+        <a href="dashboard.html">Host Dashboard</a>
+        <a href="task-queue.html">Task Queue</a>
+        <a class="active" href="vm-agents.html">VM Agents</a>
+        <a href="analytics.html">Analytics</a>
+        <a href="settings.html">Settings</a>
+      </nav>
+      <div style="position:absolute;left:18px;bottom:18px;color:#9aa4af;font-weight:600">Smart Task Scheduler v1.0</div>
+    </aside>
+
+    <main>
+      <div class="page-title">VM Agents</div>
+      <div class="page-sub">Inspect VM agents, view metrics, queues and control tasks</div>
+
+      <div class="layout">
+        <!-- LEFT: list of agents -->
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+            <div style="font-weight:800">Connected Agents</div>
+            <div class="controls"><button id="refreshAgentsBtn" class="btn ghost">Refresh</button></div>
+          </div>
+
+          <div class="agent-list" id="agentList">
+            <!-- populated dynamically -->
+          </div>
+        </div>
+
+        <!-- RIGHT: agent details -->
+        <div class="agent-detail">
+          <div class="card" id="selectedAgentCard">
+            <div style="display:flex;justify-content:space-between;align-items:center">
+              <div>
+                <div style="font-weight:900" id="selName">Select an agent</div>
+                <div class="agent-id" id="selId">—</div>
+              </div>
+              <div id="selBadge"><span class="badge healthy">—</span></div>
+            </div>
+
+            <div class="metrics" style="margin-top:12px">
+              <div class="metric">
+                <div class="m-label">CPU %</div>
+                <div class="m-value" id="mCpu">—</div>
+              </div>
+              <div class="metric">
+                <div class="m-label">RAM %</div>
+                <div class="m-value" id="mRam">—</div>
+              </div>
+              <div class="metric">
+                <div class="m-label">I/O (disk)</div>
+                <div class="m-value" id="mIo">—</div>
+              </div>
+            </div>
+
+            <div style="margin-top:12px;display:flex;justify-content:space-between;align-items:center">
+              <div style="color:var(--muted)">Queue length: <strong id="selQueueLen">0</strong> &nbsp; Completed: <strong id="selCompleted">0</strong></div>
+              <div class="controls">
+                <button id="btnCreateForAgent" class="btn primary">Create Task for this VM</button>
+                <button id="btnInspectLogs" class="btn ghost">View Logs</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+              <div style="font-weight:800">Agent Tasks</div>
+              <div class="helper" id="agentTaskCount">—</div>
+            </div>
+
+            <table class="table" aria-describedby="agent-tasks">
+              <thead>
+                <tr><th>Task</th><th>Status</th><th>Priority</th><th>Started</th><th style="text-align:center">Actions</th></tr>
+              </thead>
+              <tbody id="agentTasksBody">
+                <!-- inserted dynamically -->
+              </tbody>
+            </table>
+          </div>
+
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+              <div style="font-weight:800">Live Metrics (short history)</div>
+              <div style="color:var(--muted)">Updated every few seconds</div>
+            </div>
+            <canvas id="agentChart" height="160"></canvas>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <div id="toast"></div>
+
+<script>
+(() => {
+  // API helpers
+  async function apiGet(path){
+    const r = await fetch(path, {cache:'no-store'});
+    if(!r.ok) throw new Error(await r.text().catch(()=>r.statusText));
+    return r.json();
+  }
+  async function apiPost(path, body){
+    const r = await fetch(path, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body||{})});
+    if(!r.ok) throw new Error(await r.text().catch(()=>r.statusText));
+    try { return await r.json(); } catch(e) { return {}; }
+  }
+  function toast(msg, ok=true){
+    const el = document.getElementById('toast');
+    el.style.display='block';
+    el.style.background = ok ? 'rgba(16,185,129,0.95)' : 'rgba(239,68,68,0.95)';
+    el.textContent = msg;
+    setTimeout(()=> el.style.display='none', 3000);
+  }
+
+  // DOM refs
+  const agentListEl = document.getElementById('agentList');
+  const refreshAgentsBtn = document.getElementById('refreshAgentsBtn');
+
+  const selName = document.getElementById('selName');
+  const selId = document.getElementById('selId');
+  const selBadge = document.getElementById('selBadge');
+  const selQueueLen = document.getElementById('selQueueLen');
+  const selCompleted = document.getElementById('selCompleted');
+  const mCpu = document.getElementById('mCpu');
+  const mRam = document.getElementById('mRam');
+  const mIo = document.getElementById('mIo');
+  const agentTasksBody = document.getElementById('agentTasksBody');
+  const agentTaskCount = document.getElementById('agentTaskCount');
+
+  const btnCreateForAgent = document.getElementById('btnCreateForAgent');
+  const btnInspectLogs = document.getElementById('btnInspectLogs');
+
+  const agentChartCtx = document.getElementById('agentChart').getContext('2d');
+  let agentChart = null;
+
+  let AGENTS = {}; // id -> agent object
+  let SELECTED = null; // agent_id
+  let TASKS = []; // all tasks
+  let METRIC_HISTORY = { cpu: [], ram: [], ts: [] };
+  let POLL_INTERVAL_MS = 5000;
+  let pollTimer = null;
+
+  // Choose default refresh interval by loading settings if possible
+  async function loadSettingsInterval(){
+    try{
+      const s = await apiGet('/api/v1/settings');
+      const r = s.system?.refresh_rate || 5;
+      POLL_INTERVAL_MS = Math.max(2000, r * 1000);
+    }catch(e){
+      // ignore and use default
+      POLL_INTERVAL_MS = 5000;
+    }
+  }
+
+  // Fetch agents and render list
+  async function fetchAgents(){
+    try{
+      const list = await apiGet('/api/v1/agents');
+      AGENTS = {};
+      (list||[]).forEach(a => AGENTS[a.agent_id] = a);
+      renderAgentList();
+      // if none selected, pick first or from hash
+      if(!SELECTED){
+        const fromHash = location.hash ? location.hash.slice(1) : null;
+        if(fromHash && AGENTS[fromHash]) selectAgent(fromHash);
+        else if(list && list.length) selectAgent(list[0].agent_id);
+      } else {
+        // if selected disappeared (agent offline), clear selection gracefully
+        if(!AGENTS[SELECTED]) {
+          SELECTED = null;
+          clearSelectedUI();
+        }
+      }
+    }catch(e){
+      console.error('fetchAgents error', e);
+      toast('Failed to load agents', false);
+    }
+  }
+
+  function renderAgentList(){
+    agentListEl.innerHTML = '';
+    const arr = Object.values(AGENTS).sort((a,b)=> (b.completed||0) - (a.completed||0));
+    if(arr.length === 0){
+      agentListEl.innerHTML = '<div style="color:var(--muted)">No agents connected. Start agent on VMs and they will appear here.</div>';
+      return;
+    }
+    arr.forEach(a=>{
+      const div = document.createElement('div');
+      div.className = 'agent-row' + (a.agent_id === SELECTED ? ' active' : '');
+      div.dataset.id = a.agent_id;
+      div.innerHTML = `
+        <div class="agent-meta">
+          <div class="agent-name">${a.name || a.agent_id}</div>
+          <div class="agent-id">${a.agent_id} · ${a.ip || 'unknown IP'}</div>
+        </div>
+        <div style="text-align:right">
+          <div style="margin-bottom:6px">${statusHTML(a)}</div>
+          <div style="color:var(--muted);font-size:13px">Completed: <strong>${a.completed||0}</strong></div>
+        </div>
+      `;
+      div.addEventListener('click', ()=> selectAgent(a.agent_id));
+      agentListEl.appendChild(div);
+    });
+  }
+
+  function statusHTML(a){
+    const cpu = a.metrics?.cpu || 0;
+    const ram = a.metrics?.ram || 0;
+    const io = a.metrics?.disk || 0;
+    const thr = 80;
+    if(cpu >= 90 || ram >= 90 || io >= 90) return `<span class="badge critical">Critical</span>`;
+    if(cpu >= thr || ram >= thr || io >= thr) return `<span class="badge warning">Warning</span>`;
+    return `<span class="badge healthy">Healthy</span>`;
+  }
+
+  // Select an agent and show details
+  async function selectAgent(agentId){
+    if(!agentId) return;
+    SELECTED = agentId;
+    location.hash = agentId;
+    // highlight selection in list
+    document.querySelectorAll('.agent-row').forEach(el=>{
+      el.classList.toggle('active', el.dataset.id === agentId);
+    });
+
+    // try to fetch agent detail endpoint for freshest info (fallback to AGENTS map)
+    try{
+      const detail = await apiGet(`/api/v1/agents/${encodeURIComponent(agentId)}`).catch(()=>null);
+      const agent = detail || AGENTS[agentId] || null;
+      if(!agent) {
+        clearSelectedUI();
+        return;
+      }
+      // fill UI
+      selName.textContent = agent.name || agent.agent_id;
+      selId.textContent = agent.agent_id;
+      selBadge.innerHTML = statusHTML(agent);
+      selQueueLen.textContent = agent.queue_len || (agent.queue && agent.queue.length) || 0;
+      selCompleted.textContent = agent.completed || 0;
+      mCpu.textContent = (agent.metrics && typeof agent.metrics.cpu === 'number') ? Math.round(agent.metrics.cpu) + '%' : '-';
+      mRam.textContent = (agent.metrics && typeof agent.metrics.ram === 'number') ? Math.round(agent.metrics.ram) + '%' : '-';
+      mIo.textContent = (agent.metrics && typeof agent.metrics.disk === 'number') ? Math.round(agent.metrics.disk) : '-';
+
+      // update tasks table (filter tasks assigned to this agent)
+      await fetchTasksAndRender();
+
+      // update metric history and chart
+      pushMetricSample(agent);
+      renderChart();
+    }catch(e){
+      console.error('selectAgent error', e);
+      toast('Failed to load agent details', false);
+    }
+  }
+
+  function clearSelectedUI(){
+    selName.textContent = 'Select an agent';
+    selId.textContent = '—';
+    selBadge.innerHTML = `<span class="badge healthy">—</span>`;
+    selQueueLen.textContent = 0;
+    selCompleted.textContent = 0;
+    mCpu.textContent = '-';
+    mRam.textContent = '-';
+    mIo.textContent = '-';
+    agentTasksBody.innerHTML = '';
+    if(agentChart) { agentChart.data.labels = []; agentChart.data.datasets.forEach(ds=>ds.data=[]); agentChart.update(); }
+  }
+
+  // Fetch tasks and render only those for selected agent
+  async function fetchTasksAndRender(){
+    try{
+      const all = await apiGet('/api/v1/tasks');
+      TASKS = all || [];
+      renderAgentTasks();
+    }catch(e){
+      console.error('fetchTasks error', e);
+      TASKS = [];
+      renderAgentTasks();
+    }
+  }
+
+  function renderAgentTasks(){
+    agentTasksBody.innerHTML = '';
+    if(!SELECTED) return;
+    const rows = TASKS.filter(t => t.assigned_to === SELECTED || t.preferred_agent === SELECTED);
+    agentTaskCount.textContent = rows.length;
+    if(rows.length === 0){
+      agentTasksBody.innerHTML = `<tr><td colspan="5" style="color:var(--muted)">No tasks for this agent.</td></tr>`;
+      return;
+    }
+    rows.forEach(t=>{
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td style="font-weight:700">${t.task_id}</td>
+        <td>${(t.command || t.name) || '-'}</td>
+        <td>${statusBadge(t.status)}</td>
+        <td>${t.priority ?? '-'}</td>
+        <td>${t.started_at ? new Date(t.started_at*1000).toLocaleTimeString() : '-'}</td>
+      `;
+      const actionsTd = document.createElement('td');
+      actionsTd.style.textAlign = 'center';
+      const preemptBtn = document.createElement('button'); preemptBtn.className='btn ghost small'; preemptBtn.textContent='Preempt';
+      preemptBtn.onclick = async ()=> { if(confirm('Preempt task '+t.task_id+'?')) await preemptTask(t.task_id); };
+      const killBtn = document.createElement('button'); killBtn.className='btn ghost small'; killBtn.textContent='Kill';
+      killBtn.onclick = async ()=> { if(confirm('Terminate task '+t.task_id+'?')) await terminateTask(t.task_id); };
+      const viewBtn = document.createElement('button'); viewBtn.className='btn ghost small'; viewBtn.textContent='View';
+      viewBtn.onclick = ()=> alert(`Output for ${t.task_id}:\n\n${t.output || '(no output)'}`);
+      actionsTd.appendChild(preemptBtn); actionsTd.appendChild(killBtn); actionsTd.appendChild(viewBtn);
+      tr.appendChild(actionsTd);
+      agentTasksBody.appendChild(tr);
+    });
+  }
+
+  function statusBadge(s){
+    s = (s||'').toLowerCase();
+    if(s.includes('running')) return `<span style="font-weight:800;color:${getComputedStyle(document.documentElement).getPropertyValue('--success')||'#10b981'}">Running</span>`;
+    if(s.includes('paused')) return `<span style="font-weight:800;color:#475569">Paused</span>`;
+    if(s.includes('failed')||s.includes('terminated')) return `<span style="font-weight:800;color:${getComputedStyle(document.documentElement).getPropertyValue('--danger')||'#ef4444'}">Failed</span>`;
+    return `<span style="font-weight:800;color:#334155">${s||'pending'}</span>`;
+  }
+
+  // Actions: create task for agent, preempt, terminate
+  async function createTaskForSelected(){
+    if(!SELECTED) { toast('Select an agent first', false); return; }
+    const cmd = prompt('Enter command to run on agent (simple demo):', 'echo hello');
+    if(!cmd) return;
+    try{
+      const body = { command: cmd, args: [], preferred_agent: SELECTED };
+      const resp = await apiPost('/api/v1/tasks', body);
+      toast('Task created: ' + (resp.task_id || 'ok'));
+      await fetchTasksAndRender();
+    }catch(e){
+      console.error(e);
+      toast('Create task failed: ' + e.message, false);
+    }
+  }
+
+  async function preemptTask(taskId){
+    try{
+      await apiPost(`/api/v1/tasks/${encodeURIComponent(taskId)}/pause`, {});
+      toast('Preempt requested');
+      await fetchTasksAndRender();
+    }catch(e){
+      toast('Preempt failed: ' + e.message, false);
+    }
+  }
+
+  async function terminateTask(taskId){
+    try{
+      await apiPost(`/api/v1/tasks/${encodeURIComponent(taskId)}/terminate`, {});
+      toast('Terminate requested');
+      await fetchTasksAndRender();
+    }catch(e){
+      toast('Terminate failed: ' + e.message, false);
+    }
+  }
+
+  // Metric history push and chart rendering
+  function pushMetricSample(agent){
+    const nowTs = new Date().toLocaleTimeString();
+    const cpu = agent.metrics?.cpu ?? 0;
+    const ram = agent.metrics?.ram ?? 0;
+    METRIC_HISTORY.ts.push(nowTs);
+    METRIC_HISTORY.cpu.push(Math.round(cpu));
+    METRIC_HISTORY.ram.push(Math.round(ram));
+    // keep length small
+    if(METRIC_HISTORY.ts.length > 24){
+      METRIC_HISTORY.ts.shift(); METRIC_HISTORY.cpu.shift(); METRIC_HISTORY.ram.shift();
+    }
+  }
+
+  function renderChart(){
+    if(!agentChart){
+      agentChart = new Chart(agentChartCtx, {
+        type: 'line',
+        data: {
+          labels: METRIC_HISTORY.ts,
+          datasets: [
+            { label: 'CPU %', data: METRIC_HISTORY.cpu, borderColor: '#2563eb', backgroundColor: 'rgba(37,99,235,0.06)', yAxisID: 'y' },
+            { label: 'RAM %', data: METRIC_HISTORY.ram, borderColor: '#06b6d4', backgroundColor: 'rgba(6,182,212,0.06)', yAxisID: 'y1' }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          scales: {
+            y: { type: 'linear', position: 'left', min: 0, max: 100, title: { display: true, text: 'CPU %' } },
+            y1: { type: 'linear', position: 'right', min: 0, max: 100, grid: { drawOnChartArea: false }, title: { display: true, text: 'RAM %' } }
+          },
+          plugins: { legend: { position: 'bottom' } }
+        }
+      });
+      return;
+    }
+    agentChart.data.labels = METRIC_HISTORY.ts;
+    agentChart.data.datasets[0].data = METRIC_HISTORY.cpu;
+    agentChart.data.datasets[1].data = METRIC_HISTORY.ram;
+    agentChart.update();
+  }
+
+  // Polling & initialization
+  async function refreshAll(){
+    await Promise.allSettled([fetchAgents(), fetchTasksAndRender()]);
+    // if an agent is selected, re-select to refresh detail
+    if(SELECTED) selectAgent(SELECTED);
+  }
+
+  async function startPolling(){
+    await loadSettingsInterval();
+    await refreshAll();
+    if(pollTimer) clearInterval(pollTimer);
+    pollTimer = setInterval(() => {
+      refreshAll();
+    }, POLL_INTERVAL_MS);
+  }
+
+  // wire events
+  refreshAgentsBtn.addEventListener('click', ()=> fetchAgents());
+  btnCreateForAgent.addEventListener('click', createTaskForSelected);
+  btnInspectLogs.addEventListener('click', ()=> {
+    if(!SELECTED) return toast('Select an agent first', false);
+    // for demo: show a fake log or direct user to inspect agent logs on host
+    alert('Agent logs (demo):\n\nLast heartbeat: ' + (AGENTS[SELECTED]?.last_seen ? new Date(AGENTS[SELECTED].last_seen*1000).toLocaleString() : 'unknown') + '\n\nFor real logs check the agent log file on the VM.');
+  });
+
+  // deep-link: if hash present on load, try to select it after agents are fetched
+  window.addEventListener('hashchange', ()=> {
+    const id = location.hash ? location.hash.slice(1) : null;
+    if(id && AGENTS[id]) selectAgent(id);
+  });
+
+  // start
+  startPolling();
+
+  // expose small debug
+  window.__vmagents = { refreshAll, selectAgent };
+
+})();
+</script>
+</body>
+</html>

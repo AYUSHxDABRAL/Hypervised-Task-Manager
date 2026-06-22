@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Analytics — Hypervised</title>
+
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+
+  <style>
+    :root{
+      --sidebar-bg:#0f2333;
+      --accent:#2563eb;
+      --muted:#6b7a85;
+      --card:#fff;
+      --page:#f3f6f9;
+      --panel-border:rgba(0,0,0,0.04);
+      --success:#10b981;
+      --warning:#f59e0b;
+      --danger:#ef4444;
+      --radius:12px;
+      --shadow: 0 8px 22px rgba(12,28,48,0.06);
+    }
+    html,body{height:100%;margin:0;font-family:Inter,system-ui,Segoe UI,Roboto,Arial;background:var(--page);color:#071229}
+    .app{display:flex;min-height:100vh}
+    aside.sidebar{width:240px;background:var(--sidebar-bg);color:#fff;padding:28px 18px;flex-shrink:0}
+    aside.sidebar h1{margin:0 0 18px;font-size:22px;font-weight:800}
+    aside.sidebar nav a{display:flex;gap:12px;align-items:center;padding:12px 10px;border-radius:8px;margin-bottom:6px;color:#c9d6df;text-decoration:none;font-weight:600}
+    aside.sidebar nav a.active{background:var(--accent);color:#fff}
+    main{flex:1;padding:28px 36px;overflow:auto;box-sizing:border-box}
+
+    .page-title{font-size:28px;margin:2px 0 6px;font-weight:800}
+    .page-sub{color:var(--muted);margin-bottom:18px}
+
+    .kpi-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:18px}
+    .card{background:var(--card);border-radius:var(--radius);padding:16px;border:1px solid var(--panel-border);box-shadow:var(--shadow)}
+    .kpi-title{color:var(--muted);font-weight:800;margin-bottom:6px}
+    .kpi-value{font-weight:900;font-size:22px}
+
+    .layout{display:grid;grid-template-columns:2fr 1fr;gap:16px}
+    @media(max-width:980px){ .layout{grid-template-columns:1fr} aside.sidebar{display:none} }
+
+    .chart-card{padding:14px;border-radius:12px}
+    .charts-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+    @media(max-width:800px){ .charts-grid{grid-template-columns:1fr} }
+
+    .controls{display:flex;gap:10px;align-items:center}
+
+    #toast{position:fixed;right:18px;bottom:18px;padding:10px 14px;border-radius:10px;color:white;display:none;z-index:5000}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <h1>Hypervised</h1>
+      <nav>
+        <a href="index.html">Overview</a>
+        <a href="dashboard.html">Host Dashboard</a>
+        <a href="task-queue.html">Task Queue</a>
+        <a href="vm-agents.html">VM Agents</a>
+        <a class="active" href="analytics.html">Analytics</a>
+        <a href="settings.html">Settings</a>
+      </nav>
+      <div style="position:absolute;left:18px;bottom:18px;color:#9aa4af;font-weight:600">Smart Task Scheduler v1.0</div>
+    </aside>
+
+    <main>
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
+        <div>
+          <div class="page-title">Analytics</div>
+          <div class="page-sub">System throughput, latency, VM distribution and resource efficiency</div>
+        </div>
+
+        <div class="controls">
+          <button id="btnRefresh" class="card" style="cursor:pointer">Refresh</button>
+          <button id="btnExport" class="card" style="cursor:pointer">Export CSV</button>
+        </div>
+      </div>
+
+      <div class="kpi-row">
+        <div class="card">
+          <div class="kpi-title">Tasks Completed</div>
+          <div class="kpi-value" id="kTasks">—</div>
+        </div>
+        <div class="card">
+          <div class="kpi-title">Success Rate</div>
+          <div class="kpi-value" id="kSucc">—</div>
+        </div>
+        <div class="card">
+          <div class="kpi-title">Avg Latency (ms)</div>
+          <div class="kpi-value" id="kLat">—</div>
+        </div>
+        <div class="card">
+          <div class="kpi-title">Deadlocks Prevented</div>
+          <div class="kpi-value" id="kDead">—</div>
+        </div>
+      </div>
+
+      <div class="layout">
+        <!-- big chart column -->
+        <div class="card chart-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+            <div style="font-weight:900">System Performance</div>
+            <div style="color:var(--muted)" id="lastUpdated">—</div>
+          </div>
+          <canvas id="lineChart" height="220"></canvas>
+
+          <div class="charts-grid" style="margin-top:12px">
+            <div class="card">
+              <div style="font-weight:900;margin-bottom:8px">VM Distribution</div>
+              <canvas id="barChart" height="160"></canvas>
+            </div>
+
+            <div class="card">
+              <div style="font-weight:900;margin-bottom:8px">Resource Efficiency</div>
+              <canvas id="pieChart" height="160"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- right column summary -->
+        <div style="display:flex;flex-direction:column;gap:12px">
+          <div class="card">
+            <div style="font-weight:900;margin-bottom:8px">Top VMs (by completed)</div>
+            <div id="topVms" style="display:flex;flex-direction:column;gap:8px"></div>
+          </div>
+
+          <div class="card">
+            <div style="font-weight:900;margin-bottom:8px">Quick Insights</div>
+            <ul id="insights" style="margin:0 0 0 18px;color:var(--muted)"></ul>
+          </div>
+
+          <div class="card">
+            <div style="font-weight:900;margin-bottom:8px">Raw analytics</div>
+            <pre id="rawJson" style="white-space:pre-wrap;margin:0;color:var(--muted);font-size:13px;max-height:200px;overflow:auto"></pre>
+          </div>
+        </div>
+      </div>
+
+    </main>
+  </div>
+
+  <div id="toast"></div>
+
+  <script>
+  (function(){
+    // Helpers
+    const apiGet = async (path) => {
+      const r = await fetch(path, {cache:'no-store'});
+      if(!r.ok) throw new Error(await r.text().catch(()=>r.statusText));
+      return r.json();
+    };
+    const toast = (msg, ok=true) => {
+      const t = document.getElementById('toast');
+      t.style.display='block';
+      t.style.background = ok ? 'rgba(16,185,129,0.95)' : 'rgba(239,68,68,0.95)';
+      t.textContent = msg;
+      setTimeout(()=> t.style.display='none', 3000);
+    };
+
+    // DOM refs
+    const kTasks = document.getElementById('kTasks');
+    const kSucc = document.getElementById('kSucc');
+    const kLat = document.getElementById('kLat');
+    const kDead = document.getElementById('kDead');
+    const lastUpdated = document.getElementById('lastUpdated');
+    const topVms = document.getElementById('topVms');
+    const insights = document.getElementById('insights');
+    const rawJson = document.getElementById('rawJson');
+
+    const btnRefresh = document.getElementById('btnRefresh');
+    const btnExport = document.getElementById('btnExport');
+
+    // charts
+    let lineChart = null;
+    let barChart = null;
+    let pieChart = null;
+
+    // state
+    let REFRESH_MS = 5000;
+    let LATEST = null;
+
+    // setup charts
+    function setupCharts(){
+      const lctx = document.getElementById('lineChart').getContext('2d');
+      lineChart = new Chart(lctx, {
+        type: 'line',
+        data: { labels: [], datasets: [
+          { label: 'Throughput', data: [], borderColor:'#2563eb', backgroundColor:'rgba(37,99,235,0.06)', yAxisID:'y' },
+          { label: 'Latency (ms)', data: [], borderColor:'#06b6d4', backgroundColor:'rgba(6,182,212,0.06)', yAxisID:'y1' }
+        ]},
+        options: {
+          responsive:true, maintainAspectRatio:false,
+          interaction:{mode:'index',intersect:false},
+          scales: {
+            x:{display:true},
+            y:{type:'linear',position:'left', title:{display:true,text:'Throughput'}},
+            y1:{type:'linear',position:'right', grid:{drawOnChartArea:false}, title:{display:true,text:'Latency (ms)'}}
+          },
+          plugins:{legend:{position:'bottom'}}
+        }
+      });
+
+      const bctx = document.getElementById('barChart').getContext('2d');
+      barChart = new Chart(bctx, {
+        type: 'bar',
+        data: { labels: [], datasets: [{ label:'Completed', data: [], backgroundColor:'#2563eb' }]},
+        options: { responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}}}
+      });
+
+      const pctx = document.getElementById('pieChart').getContext('2d');
+      pieChart = new Chart(pctx, {
+        type: 'pie',
+        data: { labels: [], datasets: [{ data: [], backgroundColor: ['#10b981','#f59e0b','#ef4444','#94a3b8'] }]},
+        options: { responsive:true, maintainAspectRatio:false, plugins:{legend:{position:'bottom'}}}
+      });
+    }
+
+    // render analytics payload into UI
+    function renderAnalytics(payload){
+      LATEST = payload || {};
+      // KPIs
+      kTasks.textContent = payload.tasks_completed ?? '-';
+      kSucc.textContent = (payload.success_rate !== undefined) ? (payload.success_rate + '%') : '-';
+      kLat.textContent = (payload.avg_latency !== undefined) ? (payload.avg_latency + ' ms') : '-';
+      kDead.textContent = payload.deadlocks_prevented ?? 0;
+
+      rawJson.textContent = JSON.stringify(payload, null, 2);
+
+      // System performance
+      const sp = payload.system_performance || payload.systemPerformance || { labels:[], throughput:[], latency:[] };
+      const labels = sp.labels || [];
+      const throughput = sp.throughput || [];
+      const latency = sp.latency || [];
+
+      // update line chart
+      if(lineChart){
+        lineChart.data.labels = labels;
+        lineChart.data.datasets[0].data = throughput;
+        lineChart.data.datasets[1].data = latency;
+        lineChart.update();
+      }
+
+      // VM distribution
+      const vmDist = payload.vm_distribution || payload.vmDistribution || { labels:[], values:[] };
+      if(barChart){
+        barChart.data.labels = vmDist.labels || [];
+        barChart.data.datasets[0].data = vmDist.values || [];
+        barChart.update();
+      }
+
+      // resource efficiency
+      const re = payload.resource_efficiency || { labels:[], values:[] };
+      if(pieChart){
+        pieChart.data.labels = re.labels || [];
+        pieChart.data.datasets[0].data = re.values || [];
+        pieChart.update();
+      }
+
+      // top VMs
+      topVms.innerHTML = '';
+      const labelsArr = vmDist.labels || [];
+      const valsArr = vmDist.values || [];
+      const pairs = labelsArr.map((l,i)=>({label:l, val: valsArr[i] || 0})).sort((a,b)=>b.val - a.val).slice(0,6);
+      pairs.forEach(p => {
+        const row = document.createElement('div');
+        row.style.display='flex'; row.style.justifyContent='space-between'; row.style.alignItems='center';
+        row.innerHTML = `<div style="font-weight:700">${p.label}</div><div style="color:var(--muted)">${p.val}</div>`;
+        topVms.appendChild(row);
+      });
+
+      // insights (basic heuristics)
+      const insightList = [];
+      if(payload.success_rate !== undefined && payload.success_rate < 90) insightList.push('Success rate below 90% — inspect failing tasks.');
+      if(Array.isArray(throughput) && throughput.length>0 && throughput[throughput.length-1] < Math.max(1, (throughput.reduce((a,b)=>a+b,0)/throughput.length) * 0.6))
+        insightList.push('Recent throughput dip detected.');
+      if(Array.isArray(latency) && latency.length>0 && latency[latency.length-1] > (Math.max(...latency)*0.9))
+        insightList.push('Latency spiking — investigate network or overloaded VMs.');
+      if(insightList.length===0) insightList.push('System operating normally — no critical alerts.');
+
+      insights.innerHTML = '';
+      insightList.forEach(i => {
+        const li = document.createElement('li'); li.textContent = i; insights.appendChild(li);
+      });
+
+      lastUpdated.textContent = new Date().toLocaleTimeString();
+    }
+
+    // export CSV for VM distribution & system performance
+    function exportCSV(){
+      if(!LATEST) { toast('No analytics to export', false); return; }
+      // create CSV with sections
+      let csv = 'Section,Key,Value\n';
+      csv += `KPIs,Tasks Completed,${LATEST.tasks_completed ?? ''}\n`;
+      csv += `KPIs,Success Rate,${LATEST.success_rate ?? ''}\n`;
+      csv += `KPIs,Avg Latency (ms),${LATEST.avg_latency ?? ''}\n`;
+      csv += '\n';
+      // VM distribution
+      csv += 'VM Distribution,VM,Completed\n';
+      const vm = (LATEST.vm_distribution && LATEST.vm_distribution.labels) ? LATEST.vm_distribution : null;
+      if(vm){
+        const labels = vm.labels || [];
+        const values = vm.values || [];
+        for(let i=0;i<labels.length;i++){ csv += `VM Distribution,${labels[i]},${values[i] ?? 0}\n`; }
+      }
+      csv += '\n';
+      // System performance timeseries
+      csv += 'System Performance,Time,Throughput,Latency\n';
+      const sp = LATEST.system_performance || LATEST.systemPerformance || { labels:[], throughput:[], latency:[] };
+      const labs = sp.labels || [];
+      for(let i=0;i<labs.length;i++){
+        csv += `System Performance,${labs[i]},${(sp.throughput||[])[i] ?? ''},${(sp.latency||[])[i] ?? ''}\n`;
+      }
+
+      const blob = new Blob([csv], {type:'text/csv;charset=utf-8;'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = `analytics_export_${Date.now()}.csv`; document.body.appendChild(a); a.click();
+      setTimeout(()=>{ URL.revokeObjectURL(url); a.remove(); }, 1000);
+    }
+
+    // fetch analytics and render
+    async function fetchAndRender(){
+      try{
+        const data = await apiGet('/api/v1/analytics');
+        renderAnalytics(data);
+      }catch(e){
+        console.error('analytics fetch error', e);
+        toast('Failed to load analytics', false);
+      }
+    }
+
+    // load settings to set REFRESH_MS
+    async function loadSettings(){
+      try{
+        const s = await apiGet('/api/v1/settings');
+        const rr = s.system?.refresh_rate || 5;
+        REFRESH_MS = Math.max(2000, rr*1000);
+      }catch(e){}
+    }
+
+    // start
+    (async function init(){
+      setupCharts();
+      await loadSettings();
+      fetchAndRender();
+      let timer = setInterval(fetchAndRender, REFRESH_MS);
+      btnRefresh.addEventListener('click', ()=> { fetchAndRender(); toast('Refreshed'); });
+      btnExport.addEventListener('click', exportCSV);
+
+      // If settings change in UI, consider refetching refresh rate (not implemented)
+      // expose for debug
+      window.__analytics = { fetchAndRender, renderAnalytics };
+    })();
+
+  })();
+  </script>
+</body>
+</html>
