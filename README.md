@@ -52,43 +52,12 @@ Each VM runs an Agent responsible for task execution.
 
 | Component | Technology |
 |------------|------------|
-| Language | C / C++ |
+| Language | python |
 | Networking | TCP Sockets |
 | Virtualization | VirtualBox |
 | Frontend | HTML, CSS, JavaScript |
 | Platform | Linux / Windows |
 
----
-
-## 📂 Project Structure
-
-```text
-Hypervised-Task-Manager/
-│
-├── controller/
-│   ├── scheduler.cpp
-│   ├── load_balancer.cpp
-│   └── controller_main.cpp
-│
-├── agent/
-│   ├── agent_main.cpp
-│   ├── task_executor.cpp
-│   ├── resource_monitor.cpp
-│   └── preempt_handler.cpp
-│
-├── network/
-│   ├── client.cpp
-│   └── server.cpp
-│
-├── frontend/
-│   ├── index.html
-│   ├── style.css
-│   └── script.js
-│
-├── logs/
-│
-└── README.md
-```
 
 ---
 
